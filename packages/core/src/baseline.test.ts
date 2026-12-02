@@ -9,7 +9,8 @@ import {
   DEFAULT_BASELINE_CONFIG,
   type BaselineComparison,
 } from './baseline';
-import type { SentimentStats, TargetGroupStats } from '@subreddit-bias/db';
+import { calculateTargetGroupStats } from './aggregation';
+import type { SentimentStats, TargetGroupClassification } from '@subreddit-bias/db';
 
 describe('PLATFORM_BASELINE_SUBREDDITS', () => {
   test('includes expected subreddits', () => {
@@ -73,47 +74,35 @@ describe('compareSentiment', () => {
   });
 });
 
-describe('compareTargetGroup', () => {
-  test('calculates prevalence delta', () => {
-    const subject: TargetGroupStats = {
-      framework: 'nexus',
-      targetGroup: 'jewish',
-      totalMentions: 20,
-      sampleSize: 200,
-      prevalenceRate: 0.10,
-      prevalenceCI: { lower: 0.06, upper: 0.15 },
-      hostilityDistribution: { none: 15, low: 3, medium: 1, high: 1 },
-      labelCounts: {
-        slur_or_epithet: 0,
-        dehumanization: 1,
-        stereotype_or_trope: 2,
-        conspiracy_claim: 1,
-        collective_blame: 0,
-        calls_for_exclusion_or_violence: 1,
-        denial_or_minimization: 0,
-      },
-      avgConfidence: 0.8,
-    };
+function createTargetGroupStats(
+  framework: TargetGroupClassification['framework'],
+  targetGroup: string,
+  totalMentions: number,
+  hostileMentions: number
+) {
+  const classifications = Array.from(
+    { length: totalMentions },
+    (_, index): TargetGroupClassification => ({
+      commentId: `fixture-${index}`,
+      framework,
+      targetGroup,
+      mentionsGroup: true,
+      hostilityLevel: index < hostileMentions ? 'low' : 'none',
+      labels: [],
+      confidence: 0.8,
+      rationale: 'Synthetic test fixture',
+      fromCache: false,
+      modelUsed: 'fixture',
+      promptVersion: 'test',
+    })
+  );
+  return calculateTargetGroupStats(classifications, framework, targetGroup);
+}
 
-    const baseline: TargetGroupStats = {
-      framework: 'nexus',
-      targetGroup: 'jewish',
-      totalMentions: 10,
-      sampleSize: 200,
-      prevalenceRate: 0.05,
-      prevalenceCI: { lower: 0.02, upper: 0.09 },
-      hostilityDistribution: { none: 8, low: 1, medium: 1, high: 0 },
-      labelCounts: {
-        slur_or_epithet: 0,
-        dehumanization: 0,
-        stereotype_or_trope: 1,
-        conspiracy_claim: 0,
-        collective_blame: 0,
-        calls_for_exclusion_or_violence: 0,
-        denial_or_minimization: 0,
-      },
-      avgConfidence: 0.8,
-    };
+describe('compareTargetGroup', () => {
+  test('calculates prevalence delta and returns the aggregated confidence intervals', () => {
+    const subject = createTargetGroupStats('nexus', 'jewish', 1000, 100);
+    const baseline = createTargetGroupStats('nexus', 'jewish', 1000, 50);
 
     const result = compareTargetGroup(subject, baseline);
 
@@ -122,52 +111,17 @@ describe('compareTargetGroup', () => {
     expect(result.subjectPrevalence).toBe(0.10);
     expect(result.baselinePrevalence).toBe(0.05);
     expect(result.prevalenceDelta).toBeCloseTo(0.05, 5);
+    expect(result.subjectCI).toEqual(subject.confidenceInterval);
+    expect(result.baselineCI).toEqual(baseline.confidenceInterval);
+    expect(result.isSignificant).toBe(true);
   });
 
   test('identifies non-significant difference', () => {
-    const subject: TargetGroupStats = {
-      framework: 'jda',
-      targetGroup: 'muslim',
-      totalMentions: 5,
-      sampleSize: 100,
-      prevalenceRate: 0.05,
-      prevalenceCI: { lower: 0.02, upper: 0.11 },
-      hostilityDistribution: { none: 4, low: 1, medium: 0, high: 0 },
-      labelCounts: {
-        slur_or_epithet: 0,
-        dehumanization: 0,
-        stereotype_or_trope: 0,
-        conspiracy_claim: 0,
-        collective_blame: 0,
-        calls_for_exclusion_or_violence: 0,
-        denial_or_minimization: 0,
-      },
-      avgConfidence: 0.7,
-    };
-
-    const baseline: TargetGroupStats = {
-      framework: 'jda',
-      targetGroup: 'muslim',
-      totalMentions: 6,
-      sampleSize: 100,
-      prevalenceRate: 0.06,
-      prevalenceCI: { lower: 0.02, upper: 0.12 },
-      hostilityDistribution: { none: 5, low: 1, medium: 0, high: 0 },
-      labelCounts: {
-        slur_or_epithet: 0,
-        dehumanization: 0,
-        stereotype_or_trope: 0,
-        conspiracy_claim: 0,
-        collective_blame: 0,
-        calls_for_exclusion_or_violence: 0,
-        denial_or_minimization: 0,
-      },
-      avgConfidence: 0.7,
-    };
+    const subject = createTargetGroupStats('jda', 'muslim', 100, 5);
+    const baseline = createTargetGroupStats('jda', 'muslim', 100, 6);
 
     const result = compareTargetGroup(subject, baseline);
 
-    // Confidence intervals overlap significantly
     expect(result.isSignificant).toBe(false);
     expect(result.interpretation).toContain('No statistically significant');
   });
@@ -222,26 +176,8 @@ describe('compareToBaseline', () => {
     const subjectSentiment = createSentimentStats(50, 30, 20);
     const baselineSentiment = createSentimentStats(40, 40, 20);
 
-    const subjectTargetGroups: TargetGroupStats[] = [
-      {
-        framework: 'nexus',
-        targetGroup: 'jewish',
-        totalMentions: 10,
-        sampleSize: 100,
-        prevalenceRate: 0.1,
-        prevalenceCI: { lower: 0.05, upper: 0.17 },
-        hostilityDistribution: { none: 8, low: 1, medium: 1, high: 0 },
-        labelCounts: {
-          slur_or_epithet: 0,
-          dehumanization: 0,
-          stereotype_or_trope: 1,
-          conspiracy_claim: 0,
-          collective_blame: 0,
-          calls_for_exclusion_or_violence: 0,
-          denial_or_minimization: 0,
-        },
-        avgConfidence: 0.8,
-      },
+    const subjectTargetGroups = [
+      createTargetGroupStats('nexus', 'jewish', 100, 10),
     ];
 
     const result = compareToBaseline(

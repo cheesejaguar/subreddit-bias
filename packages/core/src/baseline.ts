@@ -223,8 +223,8 @@ export function compareTargetGroup(
   const prevalenceDelta = calculatePrevalenceDelta(subject, baseline);
 
   const isSignificant = isSignificantDifference(
-    subject.prevalenceCI,
-    baseline.prevalenceCI
+    subject.confidenceInterval,
+    baseline.confidenceInterval
   );
 
   const interpretation = generateTargetGroupInterpretation(
@@ -241,8 +241,8 @@ export function compareTargetGroup(
     subjectPrevalence: subject.prevalenceRate,
     baselinePrevalence: baseline.prevalenceRate,
     prevalenceDelta,
-    subjectCI: subject.prevalenceCI,
-    baselineCI: baseline.prevalenceCI,
+    subjectCI: subject.confidenceInterval,
+    baselineCI: baseline.confidenceInterval,
     isSignificant,
     interpretation,
   };
