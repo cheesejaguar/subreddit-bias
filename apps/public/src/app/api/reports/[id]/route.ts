@@ -3,13 +3,14 @@ import { createDatabaseClient } from '@subreddit-bias/db';
 
 export async function GET(
   _request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const db = createDatabaseClient();
     await db.connect();
 
-    const report = await db.getReport(params.id);
+    const { id } = await params;
+    const report = await db.getReport(id);
 
     if (!report) {
       return NextResponse.json(
