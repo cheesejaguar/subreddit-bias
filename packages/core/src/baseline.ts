@@ -6,13 +6,13 @@
  */
 
 import type {
+  SentimentDistribution,
   SentimentStats,
   TargetGroupStats,
   FrameworkType,
 } from '@subreddit-bias/db';
 
 import {
-  type SentimentDistribution,
   calculateSentimentDelta,
   calculatePrevalenceDelta,
   wilsonScoreInterval,
