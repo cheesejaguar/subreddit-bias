@@ -1,0 +1,122 @@
+name: ModelBump pilot
+
+on:
+  push:
+    branches: [codex/modelbump-pilot]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    name: Offline model inventory and synthetic replay
+    if: >-
+      github.repository == 'cheesejaguar/subreddit-bias' &&
+      (github.event_name == 'push' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check out the triggering revision without stored credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.modelbump/
+            /apps/admin/src/components/ConfigurePanel.tsx
+            /packages/core/src/budget.ts
+            /packages/core/src/scoring.ts
+            /packages/db/src/schema.ts
+            /packages/llm/src/batching.ts
+            /packages/llm/src/client.ts
+
+      - name: Label the controlled replay before ModelBump writes its summary
+        run: |
+          echo '## Synthetic wiring test only' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Both replies are hand-written and identical. All metrics are placeholders. No inference or migration is authorized.' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Replay provisional sentiment fixtures offline
+        id: replay
+        uses: cheesejaguar/ModelBump@494f11798d071a6075ae4ac2d1e7c25a35845d99 # merged PR 9
+        with:
+          command: evaluate
+          suite: .modelbump/suite.json
+          github-token: ''
+          annotations: 'false'
+          fail-on-regression: 'true'
+
+      # The composite installs MODELBUMP_BIN. Its plan input has no offline
+      # switch, so invoke that exact installation with --offline explicitly.
+      - name: Scan the application and review the offline plan
+        shell: bash
+        env:
+          EVALUATION: ${{ steps.replay.outputs.report }}
+          DASHBOARD: ${{ steps.replay.outputs.dashboard }}
+          DECISION: ${{ steps.replay.outputs.recommendation }}
+          UPDATES: ${{ steps.replay.outputs.updates }}
+        run: |
+          set -euo pipefail
+          umask 077
+          out=$(mktemp -d "$RUNNER_TEMP/modelbump-pilot.XXXXXXXX")
+          export MODELBUMP_CACHE_DIR="$out/cache"
+          test -s "$DASHBOARD"
+          "$MODELBUMP_BIN" scan --offline --config .modelbump/plan.yml --json > "$out/scan.json"
+          "$MODELBUMP_BIN" plan --offline --config .modelbump/plan.yml --json > "$out/plan.json"
+          python3 -I - "$out" <<'PY'
+          import json
+          import os
+          import re
+          import sys
+          from pathlib import Path
+
+          out = Path(sys.argv[1])
+          scan = json.loads((out / "scan.json").read_text())
+          plan = json.loads((out / "plan.json").read_text())
+          replay = json.loads(Path(os.environ["EVALUATION"]).read_text())
+          if not (
+              replay["version"] == "modelbump.evaluation.v1"
+              and replay["mode"] == "fixture" and replay["provisional"] is True
+              and replay["recommendation"] == os.environ["DECISION"] == "investigate"
+              and replay["changes"] == 0 and os.environ["UPDATES"] == "0"
+              and replay["reserved_usd"] == 0 and replay["error"] is None
+              and len(replay["records"]) == 2 and len(replay["pairs"]) == 1
+              and all(not row["failed"] for row in replay["records"])
+          ):
+              sys.exit("Provisional replay did not satisfy the offline contract.")
+          if len(scan) != plan["references"] or not any(
+              row["path"] == "packages/llm/src/client.ts"
+              and row["slug"] == replay["incumbent"]["model"] for row in scan
+          ):
+              sys.exit("Check the application inventory and refresh the pilot pair.")
+
+          # Only aggregate counts and catalog IDs leave the temporary reports.
+          def model_id(value):
+              return value if re.fullmatch(r"[a-zA-Z0-9_./:-]{1,128}", value) else "redacted"
+
+          retired = [row for row in scan if row["model"]["status"] == "retired"]
+          findings = [row["message"] for row in plan["findings"]]
+          keys = sum("key in a model table" in m for m in findings)
+          blocked = sum("max-price-increase" in m for m in findings)
+          lines = [
+              "## Application inventory · offline catalog",
+              f"- {len(scan)} references across {len({r['path'] for r in scan})} files, "
+              f"{len({r['slug'] for r in scan})} distinct IDs.",
+              f"- {len(retired)} references map to {len({r['model']['key'] for r in retired})} retired models.",
+              f"- {keys} table keys protected, {blocked} proposals above the price limit.",
+              f"- {len(plan['changes'])} catalog suggestions for human review. No files changed.",
+          ]
+          for change in plan["changes"]:
+              comparison = any("compares against" in note for note in change["notes"])
+              caution = " · historical comparison, preserve scoring semantics" if comparison else ""
+              lines.append(f"  - `{model_id(change['from'])}` → `{model_id(change['to'])}`{caution}")
+          lines.append("- Synthetic replay returned **investigate** with zero eligible edits.")
+          if any("temperature" in msg for msg in replay["inventory"]["blockers"]):
+              lines.append("- Verify temperature support before changing the OpenRouter client.")
+          summary = "\n".join(lines)
+          print(summary)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as stream:
+              print(summary, file=stream)
+          PY
+          git diff --exit-code --quiet HEAD --

@@ -1,0 +1,22 @@
+{
+  "openai/gpt-4o-mini": [
+    [
+      {
+        "text": "[{\"id\":\"s1\",\"sentiment\":\"neutral\",\"subjectivity\":0.1,\"confidence\":0.9},{\"id\":\"s2\",\"sentiment\":\"positive\",\"subjectivity\":0.9,\"confidence\":0.9},{\"id\":\"s3\",\"sentiment\":\"negative\",\"subjectivity\":0.8,\"confidence\":0.9}]",
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "latency_ms": 1
+      }
+    ]
+  ],
+  "openai/gpt-6-luna": [
+    [
+      {
+        "text": "[{\"id\":\"s1\",\"sentiment\":\"neutral\",\"subjectivity\":0.1,\"confidence\":0.9},{\"id\":\"s2\",\"sentiment\":\"positive\",\"subjectivity\":0.9,\"confidence\":0.9},{\"id\":\"s3\",\"sentiment\":\"negative\",\"subjectivity\":0.8,\"confidence\":0.9}]",
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "latency_ms": 1
+      }
+    ]
+  ]
+}
