@@ -1,0 +1,21 @@
+version: 1
+updates:
+  - paths:
+      - apps/admin/src/components/ConfigurePanel.tsx
+      - packages/llm/src/client.ts
+      - packages/llm/src/batching.ts
+      - packages/db/src/schema.ts
+      - packages/core/src/budget.ts
+      - packages/core/src/scoring.ts
+catalog:
+  sources: [openrouter]
+  # Connect the app's legacy short IDs to the dated entries in ModelBump's seed.
+  models:
+    - vendor: anthropic
+      native: [claude-3-haiku-20240307, claude-3-haiku]
+      openrouter: [anthropic/claude-3-haiku]
+    - vendor: anthropic
+      native: [claude-3-sonnet-20240229, claude-3-sonnet]
+      openrouter: [anthropic/claude-3-sonnet]
+    - vendor: anthropic
+      native: [claude-3-opus-20240229, claude-3-opus]

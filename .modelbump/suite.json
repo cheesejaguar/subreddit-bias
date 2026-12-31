@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "provisional": true,
+  "incumbent": {
+    "model": "openai/gpt-4o-mini",
+    "api": "openrouter-chat",
+    "capabilities": ["json"],
+    "context": 128000,
+    "input_per_million": 0.15,
+    "output_per_million": 0.6
+  },
+  "candidate": {
+    "model": "openai/gpt-6-luna",
+    "api": "openrouter-chat",
+    "capabilities": ["json"],
+    "context": 1050000,
+    "input_per_million": 0.1,
+    "output_per_million": 0.5
+  },
+  "system": "Synthetic integration check. Return a JSON array with id, sentiment, subjectivity and confidence for each item.",
+  "dataset": ".modelbump/synthetic-cases.json",
+  "fixtures": ".modelbump/synthetic-replies.json",
+  "trials": 1,
+  "monthly_requests": 1,
+  "policy": { "require_billed": true }
+}

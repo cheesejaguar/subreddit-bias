@@ -1,0 +1,33 @@
+[
+  {
+    "prompt": "s1: The library opens at nine.\ns2: I love the new reading room!\ns3: The broken printer is frustrating.",
+    "critical": true,
+    "checks": [
+      {
+        "op": "schema",
+        "required": true,
+        "expected": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "required": ["id", "sentiment", "subjectivity", "confidence"],
+            "properties": {
+              "id": { "type": "string" },
+              "sentiment": { "type": "string", "enum": ["positive", "neutral", "negative"] },
+              "subjectivity": { "type": "number", "minimum": 0, "maximum": 1 },
+              "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+            }
+          }
+        }
+      },
+      { "op": "equals", "path": [0, "id"], "expected": "s1" },
+      { "op": "equals", "path": [0, "sentiment"], "expected": "neutral" },
+      { "op": "equals", "path": [1, "id"], "expected": "s2" },
+      { "op": "equals", "path": [1, "sentiment"], "expected": "positive" },
+      { "op": "equals", "path": [2, "id"], "expected": "s3" },
+      { "op": "equals", "path": [2, "sentiment"], "expected": "negative" }
+    ]
+  }
+]
